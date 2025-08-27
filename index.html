@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <title>Document</title>
+</head>
+<body>
+    <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Weather Radar + Weekly Analysis</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: Arial, sans-serif;
+      background: #000;
+      color: white;
+    }
+    #input-section {
+      padding: 10px;
+      background: #222;
+      text-align: center;
+    }
+    input[type="text"] {
+      padding: 10px;
+      width: 60%;
+      margin-right: 10px;
+      font-size: 16px;
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    #mapContainer {
+      width: 100%;
+      height: 60vh;
+      background: #111;
+    }
+    #weather {
+      padding: 15px;
+      background: #111;
+    }
+    #chartContainer {
+      width: 100%;
+      height: 40vh;
+      padding: 10px;
+      background: #111;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+    .emoji {
+      font-size: 20px;
+    }
+    #dailyReport {
+      display: flex;
+      justify-content: space-around;
+      flex-wrap: wrap;
+      background: #111;
+      padding: 10px;
+    }
+    .dayBox {
+      width: 130px;
+      margin: 10px;
+      background: #222;
+      padding: 10px;
+      border-radius: 8px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="input-section">
+    <input type="text" id="locationInput" placeholder="Enter location (e.g., Hyderabad)" />
+    <button onclick="updateLiveMapAndWeather()">Search</button>
+  </div>
+
+  <div id="mapContainer">
+    <iframe id="liveMap" src="https://embed.windy.com/embed2.html?lat=20.59&lon=78.96&detailLat=20.59&detailLon=78.96&width=100%25&height=100%25&zoom=5&level=surface&overlay=rain&menu=&message=true&marker=true&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=default&metricTemp=default&radarRange=-1"></iframe>
+  </div>
+
+  <div id="weather">
+    <h2>🌍 Live Weather Report</h2>
+    <p><strong>📍 Location:</strong> <span id="loc"></span></p>
+    <p><strong>🌡️ Temperature:</strong> <span id="temp"></span> °C</p>
+    <p><strong>💧 Humidity:</strong> <span id="humidity"></span>%</p>
+    <p><strong>💨 Wind:</strong> <span id="wind"></span> m/s</p>
+    <p><strong>🌦️ Condition:</strong> <span id="condition"></span></p>
+  </div>
+
+  <div id="dailyReport"></div>
+
+  <div id="chartContainer">
+    <canvas id="weatherChart"></canvas>
+  </div>
+
+  <script>
+    const apiKey = "f00c38e0279b7bc85480c3fe775d518c";
+    let chartInstance;
+
+    async function updateLiveMapAndWeather() {
+      const loc = document.getElementById("locationInput").value;
+      if (!loc) return;
+
+      const geo = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(loc)}`);
+      const geoData = await geo.json();
+      const lat = geoData[0].lat;
+      const lon = geoData[0].lon;
+
+      document.getElementById("liveMap").src = `https://embed.windy.com/embed2.html?lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&width=100%25&height=100%25&zoom=7&level=surface&overlay=rain&menu=&message=true&marker=true&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=default&metricTemp=default&radarRange=-1`;
+
+      fetchWeather(lat, lon, loc);
+    }
+
+    async function fetchWeather(lat, lon, name) {
+      const res = await fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric`);
+      const data = await res.json();
+
+      const today = data.list[0];
+      document.getElementById("loc").innerText = name;
+      document.getElementById("temp").innerText = today.main.temp;
+      document.getElementById("humidity").innerText = today.main.humidity;
+      document.getElementById("wind").innerText = today.wind.speed;
+      document.getElementById("condition").innerText = today.weather[0].description;
+
+      const dailyTemps = {};
+      const dailyConditions = {};
+      data.list.forEach(entry => {
+        const day = new Date(entry.dt_txt).toLocaleDateString('en-US', { weekday: 'short' });
+        if (!dailyTemps[day]) dailyTemps[day] = [];
+        if (!dailyConditions[day]) dailyConditions[day] = [];
+        dailyTemps[day].push(entry.main.temp);
+        dailyConditions[day].push(entry.weather[0].main);
+      });
+
+      const days = Object.keys(dailyTemps);
+      const avgTemps = days.map(d => (dailyTemps[d].reduce((a, b) => a + b) / dailyTemps[d].length).toFixed(1));
+
+      // Weekly emoji condition view
+      const conditionIcons = {
+        Clear: "☀️",
+        Clouds: "☁️",
+        Rain: "🌧️",
+        Thunderstorm: "⛈️",
+        Drizzle: "🌦️",
+        Snow: "❄️",
+        Mist: "🌫️"
+      };
+
+      const reportHTML = days.map(day => {
+        const condition = dailyConditions[day][0];
+        const emoji = conditionIcons[condition] || "🌡️";
+        return `<div class='dayBox'><strong>${day}</strong><br>${emoji}<br>${avgTemps[days.indexOf(day)]}°C</div>`;
+      }).join("");
+      document.getElementById("dailyReport").innerHTML = reportHTML;
+
+      updateChart(days, avgTemps);
+    }
+
+    function updateChart(labels, temps) {
+      const ctx = document.getElementById("weatherChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: "Avg Temp (°C)",
+              data: temps,
+              fill: true,
+              borderColor: "#3498db",
+              backgroundColor: "rgba(52, 152, 219, 0.2)",
+              tension: 0.3
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          animation: {
+            duration: 1000,
+            easing: "easeOutBounce"
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { color: "white" }
+            },
+            x: {
+              ticks: { color: "white" }
+            }
+          },
+          plugins: {
+            legend: {
+              labels: { color: "white" }
+            }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>
+
+</body>
+</html>
